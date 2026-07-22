@@ -50,8 +50,7 @@ import com.clipbook.core.usecase.ValidateSegmentUseCase
 import com.clipbook.core.util.formatPlaybackTime
 import com.clipbook.feature.player.audio.AudioMetadataReader
 import com.clipbook.feature.player.ui.AbMarkerConstraints
-import com.clipbook.feature.player.ui.WaveformSection
-import com.clipbook.feature.segments.export.SegmentExporter
+import com.clipbook.feature.player.ui.WaveformSectionimport com.clipbook.feature.segments.export.SegmentExporter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -400,7 +399,14 @@ private fun SegmentEditScreen(
                 onSeek = { previewPositionMs = it },
                 visibleStartMs = (startMs - zoomPaddingMs).coerceAtLeast(0L),
                 visibleEndMs = (endMs + zoomPaddingMs).coerceAtMost(audioSource!!.durationMs),
-                onSegmentChange = { newStart, newEnd, previewMs ->
+                onSegmentChange = { newStart, newEnd ->
+                    startMs = newStart
+                    endMs = newEnd
+                },
+                onHandleDragFinish = { previewMs, committed ->
+                    if (committed) previewPositionMs = previewMs
+                },
+                onMarkerAdjust = { newStart, newEnd, previewMs ->
                     startMs = newStart
                     endMs = newEnd
                     previewPositionMs = previewMs
@@ -534,6 +540,8 @@ private fun SegmentValidationResult.message(
     if (title.isBlank()) return "구간 제목을 입력해 주세요."
     return when (this) {
         SegmentValidationResult.Valid -> null
+        SegmentValidationResult.AudioTooShortForSegment -> "이 오디오는 구간을 만들기에는 너무 짧아요."
+        is SegmentValidationResult.SegmentTooShort -> "저장 구간은 최소 100ms 이상이어야 해요."
         SegmentValidationResult.StartBeforeBeginning -> "시작점은 0초보다 작을 수 없어요."
         SegmentValidationResult.EndNotAfterStart -> "종료점은 시작점보다 뒤에 있어야 해요."
         SegmentValidationResult.EndAfterAudioDuration -> "종료점은 전체 길이를 넘을 수 없어요."

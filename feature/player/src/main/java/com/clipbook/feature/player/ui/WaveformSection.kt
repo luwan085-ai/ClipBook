@@ -38,11 +38,13 @@ fun WaveformSection(
     visibleStartMs: Long? = null,
     visibleEndMs: Long? = null,
     enableAbHandles: Boolean = startMs != null || endMs != null,
-    onSegmentChange: ((startMs: Long, endMs: Long, previewMs: Long) -> Unit)? = null,
-    onStartChange: ((startMs: Long, previewMs: Long) -> Unit)? = null,
-    onEndChange: ((endMs: Long, previewMs: Long) -> Unit)? = null,
+    onSegmentChange: ((startMs: Long, endMs: Long) -> Unit)? = null,
+    onStartChange: ((startMs: Long) -> Unit)? = null,
+    onEndChange: ((endMs: Long) -> Unit)? = null,
+    onMarkerAdjust: ((startMs: Long, endMs: Long, previewMs: Long) -> Unit)? = null,
+    onStartAdjust: ((startMs: Long, previewMs: Long) -> Unit)? = null,
     onHandleDragStart: (() -> Unit)? = null,
-    onHandleDragEnd: (() -> Unit)? = null,
+    onHandleDragFinish: ((previewMs: Long, committed: Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val loader = remember { WaveformLoader(context.applicationContext) }
@@ -94,12 +96,16 @@ fun WaveformSection(
                     onSeek = onSeek,
                     visibleStartMs = visibleStartMs,
                     visibleEndMs = visibleEndMs,
-                    enableAbHandles = enableAbHandles && hasMarkerCallbacks,
+                    enableAbHandles = enableAbHandles &&
+                        AbMarkerConstraints.supportsSegmentEditing(durationMs) &&
+                        hasMarkerCallbacks,
                     onSegmentChange = onSegmentChange,
                     onStartChange = onStartChange,
                     onEndChange = onEndChange,
+                    onMarkerAdjust = onMarkerAdjust,
+                    onStartAdjust = onStartAdjust,
                     onHandleDragStart = onHandleDragStart,
-                    onHandleDragEnd = onHandleDragEnd,
+                    onHandleDragFinish = onHandleDragFinish,
                 )
             }
             WaveformLoadState.Failed -> {

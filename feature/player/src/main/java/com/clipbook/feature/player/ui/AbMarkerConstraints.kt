@@ -11,6 +11,9 @@ object AbMarkerConstraints {
 
     fun effectiveDurationMs(durationMs: Long): Long = durationMs.coerceAtLeast(0L)
 
+    fun supportsSegmentEditing(durationMs: Long): Boolean =
+        effectiveDurationMs(durationMs) >= MIN_SEGMENT_DURATION_MS
+
     fun clampStart(
         proposedStartMs: Long,
         endMs: Long,

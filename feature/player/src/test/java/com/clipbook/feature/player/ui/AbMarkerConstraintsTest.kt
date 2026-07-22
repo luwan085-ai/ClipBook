@@ -219,6 +219,28 @@ class AbMarkerConstraintsTest {
     }
 
     @Test
+    fun previewMsAfterEndDrag_neverMovesBeforeStart() {
+        assertEquals(
+            1_000L,
+            AbMarkerConstraints.previewMsAfterEndDrag(startMs = 1_000L, endMs = 1_100L),
+        )
+    }
+
+    @Test
+    fun previewMsAfterEndDrag_neverBecomesNegative() {
+        assertEquals(
+            0L,
+            AbMarkerConstraints.previewMsAfterEndDrag(startMs = 0L, endMs = 500L),
+        )
+    }
+
+    @Test
+    fun supportsSegmentEditing_requiresAtLeastMinimumDuration() {
+        assertFalse(AbMarkerConstraints.supportsSegmentEditing(99L))
+        assertTrue(AbMarkerConstraints.supportsSegmentEditing(100L))
+    }
+
+    @Test
     fun isSegmentVeryShort_onlyBetweenTechnicalAndRecommendedMinimum() {
         assertFalse(AbMarkerConstraints.isSegmentVeryShort(0L, 99L))
         assertTrue(AbMarkerConstraints.isSegmentVeryShort(0L, 200L))

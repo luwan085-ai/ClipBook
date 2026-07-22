@@ -53,11 +53,13 @@ fun AudioWaveformTrack(
     visibleStartMs: Long? = null,
     visibleEndMs: Long? = null,
     enableAbHandles: Boolean = false,
-    onSegmentChange: ((startMs: Long, endMs: Long, previewMs: Long) -> Unit)? = null,
-    onStartChange: ((startMs: Long, previewMs: Long) -> Unit)? = null,
-    onEndChange: ((endMs: Long, previewMs: Long) -> Unit)? = null,
+    onSegmentChange: ((startMs: Long, endMs: Long) -> Unit)? = null,
+    onStartChange: ((startMs: Long) -> Unit)? = null,
+    onEndChange: ((endMs: Long) -> Unit)? = null,
+    onMarkerAdjust: ((startMs: Long, endMs: Long, previewMs: Long) -> Unit)? = null,
+    onStartAdjust: ((startMs: Long, previewMs: Long) -> Unit)? = null,
     onHandleDragStart: (() -> Unit)? = null,
-    onHandleDragEnd: (() -> Unit)? = null,
+    onHandleDragFinish: ((previewMs: Long, committed: Boolean) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -116,9 +118,11 @@ fun AudioWaveformTrack(
                         )
                         val preview = AbMarkerConstraints.previewMsAfterStartDrag(newStart)
                         if (endMs != null) {
-                            onSegmentChange?.invoke(newStart, endMs, preview)
+                            onMarkerAdjust?.invoke(newStart, endMs, preview)
+                                ?: onSegmentChange?.invoke(newStart, endMs)
                         } else {
-                            onStartChange?.invoke(newStart, preview)
+                            onStartAdjust?.invoke(newStart, preview)
+                                ?: onStartChange?.invoke(newStart)
                         }
                     },
                 )
@@ -138,9 +142,10 @@ fun AudioWaveformTrack(
                         )
                         val preview = AbMarkerConstraints.previewMsAfterEndDrag(start, newEnd)
                         if (startMs != null) {
-                            onSegmentChange?.invoke(start, newEnd, preview)
+                            onMarkerAdjust?.invoke(startMs, newEnd, preview)
+                                ?: onSegmentChange?.invoke(startMs, newEnd)
                         } else {
-                            onEndChange?.invoke(newEnd, preview)
+                            onEndChange?.invoke(newEnd)
                         }
                     },
                 )
@@ -250,25 +255,26 @@ fun AudioWaveformTrack(
                             },
                             onDragEnd = {
                                 val wasHandleDrag = dragTarget == AbDragTarget.Start || dragTarget == AbDragTarget.End
+                                var previewMs = 0L
                                 when (dragTarget) {
                                     AbDragTarget.Start -> {
                                         val finalStart = draggingStartMs ?: startMs ?: return@detectDragGestures
-                                        val preview = AbMarkerConstraints.previewMsAfterStartDrag(finalStart)
+                                        previewMs = AbMarkerConstraints.previewMsAfterStartDrag(finalStart)
                                         val end = endMs
                                         if (end != null) {
-                                            onSegmentChange?.invoke(finalStart, end, preview)
+                                            onSegmentChange?.invoke(finalStart, end)
                                         } else {
-                                            onStartChange?.invoke(finalStart, preview)
+                                            onStartChange?.invoke(finalStart)
                                         }
                                     }
                                     AbDragTarget.End -> {
                                         val finalEnd = draggingEndMs ?: endMs ?: return@detectDragGestures
                                         val start = startMs ?: 0L
-                                        val preview = AbMarkerConstraints.previewMsAfterEndDrag(start, finalEnd)
+                                        previewMs = AbMarkerConstraints.previewMsAfterEndDrag(start, finalEnd)
                                         if (startMs != null) {
-                                            onSegmentChange?.invoke(startMs, finalEnd, preview)
+                                            onSegmentChange?.invoke(startMs, finalEnd)
                                         } else {
-                                            onEndChange?.invoke(finalEnd, preview)
+                                            onEndChange?.invoke(finalEnd)
                                         }
                                     }
                                     else -> Unit
@@ -277,7 +283,7 @@ fun AudioWaveformTrack(
                                 draggingStartMs = null
                                 draggingEndMs = null
                                 if (wasHandleDrag) {
-                                    onHandleDragEnd?.invoke()
+                                    onHandleDragFinish?.invoke(previewMs, committed = true)
                                 }
                             },
                             onDragCancel = {
@@ -286,7 +292,7 @@ fun AudioWaveformTrack(
                                 draggingStartMs = null
                                 draggingEndMs = null
                                 if (wasHandleDrag) {
-                                    onHandleDragEnd?.invoke()
+                                    onHandleDragFinish?.invoke(previewMs = 0L, committed = false)
                                 }
                             },
                         )
@@ -406,7 +412,7 @@ private fun AbHandleSemanticsOverlay(
                 .width(48.dp)
                 .fillMaxHeight()
                 .semantics {
-                    contentDescription = "$label ${formatPlaybackTime(timeMs)}"
+                    contentDescription = "$label, ${formatPlaybackTime(timeMs)}"
                     customActions = listOf(
                         CustomAccessibilityAction("100ms 앞") {
                             onAdjust(-100L)

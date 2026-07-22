@@ -8,6 +8,20 @@ class ValidateSegmentUseCaseTest {
     private val useCase = ValidateSegmentUseCase()
 
     @Test
+    fun rejectsAudioShorterThanMinimumSegment() {
+        val result = useCase(startMs = 0, endMs = 50, audioDurationMs = 50)
+
+        assertEquals(SegmentValidationResult.AudioTooShortForSegment, result)
+    }
+
+    @Test
+    fun rejectsSegmentShorterThanMinimumDuration() {
+        val result = useCase(startMs = 1_000, endMs = 1_050, audioDurationMs = 60_000)
+
+        assertTrue(result is SegmentValidationResult.SegmentTooShort)
+    }
+
+    @Test
     fun acceptsValidSegment() {
         val result = useCase(startMs = 1_000, endMs = 10_000, audioDurationMs = 60_000)
 

@@ -71,6 +71,9 @@ import com.clipbook.feature.player.audio.MIN_PLAYBACK_SPEED
 import com.clipbook.feature.player.audio.PLAYBACK_SPEED_STEP
 import com.clipbook.feature.player.model.RepeatSegment
 import com.clipbook.feature.player.model.SelectedAudio
+import com.clipbook.feature.player.ui.AbHandleDragSessionPolicy
+import com.clipbook.feature.player.ui.AbHandleDragSnapshot
+import com.clipbook.feature.player.ui.AbHandleDragFinishCommand
 import com.clipbook.feature.player.ui.AbMarkerConstraints
 import com.clipbook.feature.player.ui.ProLimitDialog
 import com.clipbook.feature.player.ui.WaveformSection
@@ -80,9 +83,28 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 private data class HandleDragSession(
-    val repeatWasEnabled: Boolean,
-    val wasPlaying: Boolean,
+    val snapshot: AbHandleDragSnapshot,
 )
+
+private fun applyHandleDragFinishCommand(
+    command: AbHandleDragFinishCommand,
+    audioPlayer: ClipBookAudioPlayer,
+    onStartMs: (Long?) -> Unit,
+    onEndMs: (Long?) -> Unit,
+) {
+    onStartMs(command.startMs)
+    onEndMs(command.endMs)
+    command.seekToMs?.let { audioPlayer.seekTo(it) }
+    if (command.restoreRepeat && command.startMs != null && command.endMs != null) {
+        audioPlayer.setRepeatSegment(
+            RepeatSegment(command.startMs, command.endMs),
+            seekToStart = false,
+        )
+    }
+    if (command.resumePlaying) {
+        audioPlayer.play()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,38 +266,62 @@ fun PlayerRoute(
                 playbackSpeed = speed
                 audioPlayer.setPlaybackSpeed(speed)
             },
-            onSegmentChange = { start, end, previewMs ->
+            onSegmentChange = { start, end ->
+                startMs = start
+                endMs = end
+                errorMessage = null
+            },
+            onStartChange = { start ->
+                startMs = start
+                errorMessage = null
+            },
+            onMarkerAdjust = { start, end, previewMs ->
                 startMs = start
                 endMs = end
                 errorMessage = null
                 audioPlayer.seekTo(previewMs)
+                if (playerState.repeatSegment != null) {
+                    audioPlayer.setRepeatSegment(RepeatSegment(start, end), seekToStart = false)
+                }
             },
-            onStartChange = { start, previewMs ->
+            onStartAdjust = { start, previewMs ->
                 startMs = start
                 errorMessage = null
                 audioPlayer.seekTo(previewMs)
             },
             onHandleDragStart = {
                 handleDragSession = HandleDragSession(
-                    repeatWasEnabled = playerState.repeatSegment != null,
-                    wasPlaying = playerState.isPlaying,
+                    snapshot = AbHandleDragSnapshot(
+                        repeatWasEnabled = playerState.repeatSegment != null,
+                        wasPlaying = playerState.isPlaying,
+                        startMs = startMs,
+                        endMs = endMs,
+                    ),
                 )
                 audioPlayer.setRepeatSegment(null)
                 if (playerState.isPlaying) {
                     audioPlayer.pause()
                 }
             },
-            onHandleDragEnd = {
+            onHandleDragFinish = { previewMs, committed ->
                 val session = handleDragSession ?: return@PlayerScreen
                 handleDragSession = null
-                val start = startMs
-                val end = endMs
-                if (session.repeatWasEnabled && start != null && end != null) {
-                    audioPlayer.setRepeatSegment(RepeatSegment(start, end), seekToStart = false)
+                val command = if (committed) {
+                    AbHandleDragSessionPolicy.resolveCommitted(
+                        snapshot = session.snapshot,
+                        startMs = startMs,
+                        endMs = endMs,
+                        previewMs = previewMs,
+                    )
+                } else {
+                    AbHandleDragSessionPolicy.resolveCancelled(session.snapshot)
                 }
-                if (session.wasPlaying) {
-                    audioPlayer.play()
-                }
+                applyHandleDragFinishCommand(
+                    command = command,
+                    audioPlayer = audioPlayer,
+                    onStartMs = { startMs = it },
+                    onEndMs = { endMs = it },
+                )
             },
             onToggleRepeat = {
                 val start = startMs
@@ -289,6 +335,12 @@ fun PlayerRoute(
                         val nextEnabled = playerState.repeatSegment == null
                         audioPlayer.setRepeatSegment(if (nextEnabled) RepeatSegment(start, end) else null)
                         errorMessage = null
+                    }
+                    SegmentValidationResult.AudioTooShortForSegment -> {
+                        errorMessage = "이 오디오는 구간을 만들기에는 너무 짧아요."
+                    }
+                    is SegmentValidationResult.SegmentTooShort -> {
+                        errorMessage = "저장 구간은 최소 100ms 이상이어야 해요."
                     }
                     SegmentValidationResult.StartBeforeBeginning -> {
                         errorMessage = "시작점이 올바르지 않아요."
@@ -359,6 +411,12 @@ fun PlayerRoute(
                             }
                         }
                     }
+                    SegmentValidationResult.AudioTooShortForSegment -> {
+                        errorMessage = "이 오디오는 구간을 만들기에는 너무 짧아요."
+                    }
+                    is SegmentValidationResult.SegmentTooShort -> {
+                        errorMessage = "저장 구간은 최소 100ms 이상이어야 해요."
+                    }
                     SegmentValidationResult.StartBeforeBeginning -> {
                         errorMessage = "시작점이 올바르지 않아요."
                     }
@@ -394,15 +452,18 @@ private fun PlayerScreen(
     onSetStart: () -> Unit,
     onSetEnd: () -> Unit,
     onSpeedChange: (Float) -> Unit,
-    onSegmentChange: (startMs: Long, endMs: Long, previewMs: Long) -> Unit,
-    onStartChange: (startMs: Long, previewMs: Long) -> Unit,
+    onSegmentChange: (startMs: Long, endMs: Long) -> Unit,
+    onStartChange: (startMs: Long) -> Unit,
+    onMarkerAdjust: (startMs: Long, endMs: Long, previewMs: Long) -> Unit,
+    onStartAdjust: (startMs: Long, previewMs: Long) -> Unit,
     onHandleDragStart: () -> Unit,
-    onHandleDragEnd: () -> Unit,
+    onHandleDragFinish: (previewMs: Long, committed: Boolean) -> Unit,
     onToggleRepeat: () -> Unit,
     onSaveSegment: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val mono = FontFamily.Monospace
+    val segmentEditingEnabled = AbMarkerConstraints.supportsSegmentEditing(durationMs)
 
     Column(
         modifier = modifier
@@ -438,9 +499,19 @@ private fun PlayerScreen(
             onSeek = onSeek,
             onSegmentChange = onSegmentChange,
             onStartChange = onStartChange,
+            onMarkerAdjust = onMarkerAdjust,
+            onStartAdjust = onStartAdjust,
             onHandleDragStart = onHandleDragStart,
-            onHandleDragEnd = onHandleDragEnd,
+            onHandleDragFinish = onHandleDragFinish,
         )
+
+        if (!segmentEditingEnabled && selectedAudio != null && durationMs > 0L) {
+            Text(
+                text = "이 오디오는 구간을 만들기에는 너무 짧아요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
 
         if (startMs != null && endMs != null) {
             Surface(
@@ -509,7 +580,7 @@ private fun PlayerScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             FilledTonalButton(
-                enabled = selectedAudio != null,
+                enabled = selectedAudio != null && segmentEditingEnabled,
                 onClick = onSetStart,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.filledTonalButtonColors(
@@ -520,7 +591,7 @@ private fun PlayerScreen(
                 Text("시작점 지정")
             }
             FilledTonalButton(
-                enabled = selectedAudio != null,
+                enabled = selectedAudio != null && segmentEditingEnabled,
                 onClick = onSetEnd,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.filledTonalButtonColors(
@@ -533,7 +604,10 @@ private fun PlayerScreen(
         }
 
         Button(
-            enabled = selectedAudio != null && startMs != null && endMs != null,
+            enabled = selectedAudio != null &&
+                segmentEditingEnabled &&
+                startMs != null &&
+                endMs != null,
             onClick = onSaveSegment,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -549,7 +623,7 @@ private fun PlayerScreen(
             Switch(
                 checked = isRepeatEnabled,
                 onCheckedChange = { if (it != isRepeatEnabled) onToggleRepeat() },
-                enabled = selectedAudio != null,
+                enabled = selectedAudio != null && segmentEditingEnabled,
             )
         }
 
