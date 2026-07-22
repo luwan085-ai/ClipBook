@@ -5,9 +5,11 @@ ClipBook은 스마트폰에 저장된 오디오 파일에서 원하는 구간을
 ## 문서
 
 - `product-spec.md`: Android/iOS 공통 제품 사양
-- `android-spec.md`: Android 구현 전용 사양
+- `android-spec.md`: Android 구현 전용 사양 (**Cursor에 넣을 Android 지시서 — 유지보수·검증용**)
 - `ios-spec.md`: iOS 구현 전용 사양
-- `android-plan.md`: Android Phase별 실행 계획
+- `android-plan.md`: Android Phase별 실행 계획·완료 기록
+
+> **Cursor 주의:** 이 저장소는 Phase 1~6이 이미 구현된 **유지보수 프로젝트**다. `android-spec.md` §15(현재 작업 원칙)를 따르고, Phase 1 프로젝트 재생성·임의 AGP/Room/Media3 업그레이드를 하지 않는다.
 
 ## Android 개발 현황
 

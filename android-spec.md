@@ -3,33 +3,56 @@
 당신은 숙련된 시니어 Android 개발자다.
 
 **현재 작업 범위는 Android 네이티브 앱뿐이다. iOS 코드는 생성하지 않는다.**
-아래 요구사항에 따라 **실제로 빌드되고 실행되는 프로덕션 수준의 Android 앱**을 단계적으로 개발하라. 단순한 예제 코드나 화면 목업만 만들지 말고, 각 단계가 완료될 때마다 빌드 오류와 핵심 동작을 검증하라.
 
-제품 요구사항(화면 구성, 데이터 모델, 무료/PRO 정책, 내보내기 정책, 오류 처리 항목)은 product-spec.md를 기준으로 한다. 이 문서는 그 위에 Android 구현 방식만 정의한다.
+**이 저장소는 신규 생성 프로젝트가 아니다.** Phase 1~6 구현이 이미 존재한다. 기존 Gradle·Navigation·Room·Media3·Compose UI·실제 파형·A/B 핸들 코드를 유지하면서 필요한 부분만 수정한다. 프로젝트를 새로 만들거나 기존 구조를 템플릿으로 덮어쓰지 않는다.
+
+제품 요구사항(화면 구성, 데이터 모델, 무료/PRO 정책, 내보내기 정책, 오류 처리 항목)은 `product-spec.md`를 기준으로 한다. 이 문서는 그 위에 Android 구현 방식과 **현재 저장소 상태**를 정의한다.
+
+작업 시 각 단계마다 빌드 오류와 핵심 동작을 검증하라. 실행하지 못한 테스트는 통과했다고 표시하지 않는다.
 
 ---
 
 ## 1. 개발 환경
 
-Kotlin / 최신 안정 AGP / Gradle Kotlin DSL / Version Catalog / Jetpack Compose / Material 3 / Compose Navigation / Coroutines / StateFlow / Lifecycle ViewModel / Media3 ExoPlayer / Media3 MediaSession / Media3 MediaSessionService / **Room 최신 안정 버전(2.x 계열)** / KSP / Hilt / DataStore / Google Play Billing Library 9 이상(현재 안정판 9.1.0) / JUnit / Coroutines Test / Compose UI Test
+Kotlin / Gradle Kotlin DSL / Version Catalog / Jetpack Compose / Material 3 / Compose Navigation / Coroutines / StateFlow / Lifecycle ViewModel / Media3 ExoPlayer / Media3 MediaSession / Media3 MediaSessionService / Room 2.x / KSP / Hilt / DataStore / Google Play Billing Library 9.x / JUnit / Coroutines Test / Compose UI Test
 
-의존성 버전은 `libs.versions.toml`에서 관리한다. 실험/알파/RC 버전은 사용하지 않는다.
+의존성 버전은 **`gradle/libs.versions.toml`에 고정**되어 있다. 실험/알파/RC 버전은 사용하지 않는다.
 
-> **Room 버전 안내**: 2026년 7월 1일 Room 3.0(패키지 `androidx.room3`)이 정식 안정 버전으로 출시됐다. 다만 출시된 지 얼마 되지 않은 새 메이저 버전이고, Kotlin Multiplatform 중심의 대규모 API 변경(패키지 전면 교체, suspend 기반 마이그레이션 콜백 등)을 포함한다. 이 프로젝트는 KMP 대상이 아니므로 **당분간 성숙도가 검증된 Room 2.x(기존 `androidx.room`, 최신 안정판 2.8.x)를 사용한다.** Room 3로 전환은 별도 논의 후 진행한다. 라이브러리 버전을 정할 때 이 가정이 최신 상태인지 확인하고, 다르면 보고한다.
+> **버전 업그레이드 금지 (유지보수 원칙)**  
+> Cursor 세션에서 "최신 안정 AGP", "최신 Room", "최신 Media3" 등으로 **임의 업그레이드하지 않는다.** 아래는 현재 저장소에서 검증된 고정 버전이다. 메이저 업그레이드(AGP·Kotlin·Media3·Room)는 별도 작업·별도 브랜치·별도 PR로 분리하고, 기능 작업과 섞지 않는다.
+
+**현재 저장소 고정 버전 (`libs.versions.toml` 기준):**
+
+| 항목 | 버전 |
+|---|---|
+| AGP | 8.6.1 |
+| Gradle Wrapper | 8.10.2 |
+| Kotlin | 1.9.25 |
+| KSP | 1.9.25-1.0.20 |
+| compileSdk / targetSdk | 35 |
+| minSdk | 26 |
+| Media3 | 1.9.4 |
+| Room | 2.6.1 |
+| Play Billing | 9.1.0 (`billing`, ktx 미사용) |
+| Hilt | 2.52 |
+
+> **Room**: Room 3.0은 KMP 중심 대규모 API 변경이 있어 **당분간 Room 2.6.1 유지**. Kotlin 1.9.25 + KSP에서 Room 2.8.x는 metadata 호환 문제가 있었음.  
+> **Media3**: 1.10.x는 compileSdk/AGP 8.6.1 조합에서 호환 문제가 있어 **1.9.4 유지**.  
+> **Billing**: `billing-ktx`는 Kotlin 2.x metadata를 끌어와 현재 Kotlin 1.9.25와 충돌 → Java `billing` 아티팩트 사용.
 
 ## 2. Android 설정
 
-- compileSdk: 현재 설치 가능한 최신 안정 SDK
-- targetSdk: Play 제출 요건을 충족하는 최신 안정 SDK
-- minSdk: 26
-- Java Toolchain 17 이상
+- compileSdk: **35** (고정)
+- targetSdk: **35** (고정)
+- minSdk: **26**
+- Java Toolchain **17**
 - 단일 Activity, Edge-to-edge, 시스템 다크모드, 세로 화면 우선, 문자열 리소스 분리, 한국어/영어 로컬라이즈 구조
 
-Android 버전 숫자를 임의로 추측해 하드코딩하지 말고, 현재 로컬 SDK와 공식 지원 범위를 확인해서 설정한다.
+SDK·AGP 숫자를 문서만 보고 추측해 바꾸지 않는다. 변경이 필요하면 `libs.versions.toml`과 README의 버전 목록을 먼저 확인한다.
 
 ## 3. 프로젝트 구조
 
-**1인 개발 MVP 기준으로 처음부터 과도하게 모듈을 쪼개지 않는다.** 다음 구조로 시작한다.
+**현재 저장소는 이미 아래 모듈 구조로 존재한다.** 새 프로젝트를 생성하거나 모듈을 임의로 재구성하지 않는다.
 
 ```text
 :app
@@ -38,7 +61,7 @@ Android 버전 숫자를 임의로 추측해 하드코딩하지 말고, 현재 �
 :feature:segments
 ```
 
-billing과 export는 기능이 실제로 구현되는 Phase(6, 7)에서 필요해질 때 모듈 분리 여부를 다시 판단한다. 처음부터 `:core:model`, `:core:data`, `:core:database`, `:core:player`, `:feature:billing`, `:feature:export` 같은 10개 가까운 모듈을 만들지 않는다. 첫 버전은 `:app` 단일 모듈 + 패키지 분리로도 충분하며, 기능이 안정된 뒤 모듈화해도 된다.
+billing과 export는 기능이 실제로 구현되는 Phase(6, 7)에서 필요해질 때 모듈 분리 여부를 다시 판단한다. **현재는 위 4모듈 구조를 유지한다.** `:app` 단일 모듈로 되돌리거나 10개 가까운 서브모듈로 쪼개지 않는다.
 
 아키텍처 원칙:
 
@@ -233,42 +256,69 @@ PRO: 저장 구간 무제한 / 저장 제한 없는 내보내기 / 모든 광고
 
 product-spec.md 6장, 7장 항목을 그대로 따른다. 개발자용 예외 메시지를 그대로 사용자에게 노출하지 않는다. 로그에 URI 전체나 민감한 파일 정보를 불필요하게 기록하지 않는다.
 
-## 14. 구현 순서
+## 14. 구현 순서 (Phase 로드맵)
 
-각 단계가 끝날 때마다 다음을 보고한다: ① 구현 내용 ② 변경된 파일 ③ 선택한 라이브러리 버전 ④ 빌드/테스트 결과 ⑤ 경고와 남은 문제 ⑥ 다음 단계.
+아래 Phase는 **과거부터 현재까지의 로드맵**이다. Phase 1~6은 **이미 구현되어 있다.** Cursor는 완료된 Phase를 처음부터 다시 만들지 않는다.
 
-- **Phase 1**: 프로젝트 기반 — 생성/Gradle/Compose/Material3/Navigation/Hilt/기본 화면(플레이어, 저장 구간 목록, 설정)/실제 debug 빌드 실행. **Media3 재생 엔진, Room DB, Billing, 실제 내보내기는 이 단계에서 구현하지 않는다.**
-- **Phase 2**: 파일 선택 및 재생 — SAF/URI 권한/MediaSessionService/ExoPlayer/MediaController/재생·일시정지·탐색/백그라운드 재생
-- **Phase 3**: 구간 지정 및 반복 — 시작점/종료점/유효성 검사/60초 제한/A-B 반복
-- **Phase 4**: Room 저장 — 엔티티/DAO/Repository/저장 구간 목록/수정 및 삭제
-- **Phase 5**: 무료 제한 — 20개 제한/제한 안내 화면/PRO 상태에 따른 정책 분기
-- **Phase 6**: 내보내기 — AAC-LC/MPEG-4(.m4a) 내보내기/저장 위치 선택/진행률/실패 및 취소 처리/MP3 인코더 도입 가능성 보고서
-- **Phase 7**: 결제 — Play Billing/일회성 PRO 상품/구매/복원/entitlement 관리/테스트 구매
-- **Phase 8**: 품질 개선 — 다크 모드/접근성/오류 처리/테스트/성능/릴리스 빌드/R8 및 ProGuard 점검
+각 작업이 끝날 때마다 다음을 보고한다: ① 구현 내용 ② 변경된 파일 ③ 빌드/테스트 결과(실행한 것만) ④ 경고와 남은 문제 ⑤ 다음 작업.
 
-## 15. 첫 번째 작업 — Phase 1
+| Phase | 내용 | 상태 |
+|---|---|---|
+| **Phase 1** | 프로젝트 기반 — Gradle/Compose/Navigation/Hilt/기본 화면 | **완료** |
+| **Phase 2** | SAF/URI 권한/MediaSessionService/ExoPlayer/백그라운드 재생 | **완료** |
+| **Phase 3** | 구간 지정·60초 제한·A-B 반복 | **완료** |
+| **Phase 4** | Room 저장·목록·수정·삭제 | **완료** |
+| **Phase 5** | 무료 20개 제한·PRO 분기 | **완료** |
+| **Phase 6** | M4A/AAC-LC 내보내기 | **완료(코드)** / 실기기 검증 필요 |
+| **Phase 7** | Play Billing 실제 연동·구매·복원 | **진행 중** |
+| **Phase 8** | 품질·접근성·릴리스·ProGuard | **대기** |
 
-다음 결과물을 제공하라.
+**Phase 1~6 이후 추가된 MVP (코드 반영·빌드/실기기 미검증 가능):**
 
-- 전체 프로젝트 폴더 구조 (`:app`, `:core`, `:feature:player`, `:feature:segments`)
-- `settings.gradle.kts`
-- 루트 `build.gradle.kts`
-- `gradle/libs.versions.toml`
-- 각 모듈의 `build.gradle.kts`
-- Application 클래스
-- MainActivity
-- Navigation 구조
-- Material 3 테마
-- 플레이어 화면의 기본 UI
-- 저장 구간 목록 화면의 기본 UI
-- 설정 화면의 기본 UI
-- 실행 가능한 최소 코드
+- 홈(최근 오디오) 첫 화면, 하단 탭(홈/저장 구간/설정)
+- 테이프 마커 UI, 실제 오디오 peak 파형, A/B 핸들 드래그
+- 목록 카드 탭 → `segmentId` 전달 → A-B 즉시 반복 재생
 
-코드를 생성한 뒤 임의로 완료했다고 선언하지 말고, 다음 명령을 **실제로 실행**해 오류를 수정하라.
+## 15. 현재 작업 원칙
+
+**이 프로젝트는 신규 생성 프로젝트가 아니다.**
+
+현재 저장소에 Phase 1부터 Phase 6까지의 구현이 존재하므로 **기존 파일과 구조를 먼저 분석**한다. 프로젝트를 새로 생성하거나 기존 Gradle 파일, Navigation, 테마, 데이터베이스, 플레이어 구조를 **임의로 교체하지 않는다.**
+
+작업 전에 반드시 다음을 수행한다.
+
+1. 현재 Git 상태와 브랜치를 확인한다.
+2. `product-spec.md`, `android-spec.md`, `android-plan.md`를 읽는다.
+3. 실제 코드와 문서의 구현 상태를 비교한다.
+4. **기존 구현을 유지하면서** 필요한 부분만 수정한다.
+5. 대규모 라이브러리 업그레이드나 모듈 재구성은 **별도 작업**으로 분리한다.
+6. 변경 전 현재 빌드 상태를 확인한다.
+7. 변경 후 빌드와 테스트를 다시 실행한다.
+
+**현재 우선 작업:**
+
+1. 현재 프로젝트의 Gradle 빌드 검증
+2. 실제 파형과 A/B 핸들 드래그 컴파일 검증
+3. 목록에서 저장 구간 선택 시 해당 A/B 구간 즉시 반복 재생
+4. 실제 기기에서 재생·파형·반복·내보내기 검증
+5. MP3 내보내기 도입 검토 및 구현
+6. Google Play Billing 실제 연동
+7. 광고와 동의 관리 연동
+8. 출시용 서명 및 내부 테스트
+
+**검증 명령:**
 
 ```bash
+./gradlew clean
 ./gradlew :app:assembleDebug
 ./gradlew test
+./gradlew lint
 ```
 
-빌드를 실행하지 않은 상태에서 완료했다고 말하지 않는다. 완료 보고에는 생성/변경한 파일, 선택한 라이브러리 버전, 빌드 결과, 테스트 결과, 경고와 남은 문제, 다음 Phase에서 구현할 항목을 포함한다.
+연결된 기기 또는 에뮬레이터가 있을 때:
+
+```bash
+./gradlew connectedDebugAndroidTest
+```
+
+**실행하지 못한 테스트는 통과했다고 표시하지 않는다.**
