@@ -71,12 +71,18 @@ import com.clipbook.feature.player.audio.MIN_PLAYBACK_SPEED
 import com.clipbook.feature.player.audio.PLAYBACK_SPEED_STEP
 import com.clipbook.feature.player.model.RepeatSegment
 import com.clipbook.feature.player.model.SelectedAudio
+import com.clipbook.feature.player.ui.AbMarkerConstraints
 import com.clipbook.feature.player.ui.ProLimitDialog
 import com.clipbook.feature.player.ui.WaveformSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private data class HandleDragSession(
+    val repeatWasEnabled: Boolean,
+    val wasPlaying: Boolean,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +114,7 @@ fun PlayerRoute(
     val validateSegment = remember { ValidateSegmentUseCase() }
     val canCreateSegment = remember { CanCreateSegmentUseCase() }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var handleDragSession by remember { mutableStateOf<HandleDragSession?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -241,10 +248,34 @@ fun PlayerRoute(
                 startMs = start
                 endMs = end
                 errorMessage = null
-                if (playerState.repeatSegment != null) {
-                    audioPlayer.setRepeatSegment(RepeatSegment(start, end))
-                }
                 audioPlayer.seekTo(previewMs)
+            },
+            onStartChange = { start, previewMs ->
+                startMs = start
+                errorMessage = null
+                audioPlayer.seekTo(previewMs)
+            },
+            onHandleDragStart = {
+                handleDragSession = HandleDragSession(
+                    repeatWasEnabled = playerState.repeatSegment != null,
+                    wasPlaying = playerState.isPlaying,
+                )
+                audioPlayer.setRepeatSegment(null)
+                if (playerState.isPlaying) {
+                    audioPlayer.pause()
+                }
+            },
+            onHandleDragEnd = {
+                val session = handleDragSession ?: return@PlayerScreen
+                handleDragSession = null
+                val start = startMs
+                val end = endMs
+                if (session.repeatWasEnabled && start != null && end != null) {
+                    audioPlayer.setRepeatSegment(RepeatSegment(start, end), seekToStart = false)
+                }
+                if (session.wasPlaying) {
+                    audioPlayer.play()
+                }
             },
             onToggleRepeat = {
                 val start = startMs
@@ -364,6 +395,9 @@ private fun PlayerScreen(
     onSetEnd: () -> Unit,
     onSpeedChange: (Float) -> Unit,
     onSegmentChange: (startMs: Long, endMs: Long, previewMs: Long) -> Unit,
+    onStartChange: (startMs: Long, previewMs: Long) -> Unit,
+    onHandleDragStart: () -> Unit,
+    onHandleDragEnd: () -> Unit,
     onToggleRepeat: () -> Unit,
     onSaveSegment: () -> Unit,
     modifier: Modifier = Modifier,
@@ -403,6 +437,9 @@ private fun PlayerScreen(
             endMs = endMs,
             onSeek = onSeek,
             onSegmentChange = onSegmentChange,
+            onStartChange = onStartChange,
+            onHandleDragStart = onHandleDragStart,
+            onHandleDragEnd = onHandleDragEnd,
         )
 
         if (startMs != null && endMs != null) {
@@ -415,6 +452,13 @@ private fun PlayerScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = mono),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            if (AbMarkerConstraints.isSegmentVeryShort(startMs, endMs)) {
+                Text(
+                    text = "구간이 매우 짧아요. 반복 재생이 부정확할 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

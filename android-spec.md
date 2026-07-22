@@ -116,7 +116,7 @@ data class SavedSegmentEntity(
 - **앱 첫 화면은 홈(파일 목록)**. 하단 탭: 홈 / 저장 구간 / 설정. 플레이어는 push 상세 화면(`player/{audioSourceId}?segmentId=...`).
 - 홈 → 최 recent 파일 선택 또는 SAF → 플레이어. 저장 구간 카드 탭 → `segmentId` 전달 → A/B 반복 자동 재생.
 - 장식 파형 금지. **실제 오디오 peak 파형** + 캐시 파일 + 실패 시 SeekBar fallback(product-spec 3.1).
-- A/B 핸들 드래그: `AbMarkerConstraints`(최소 100ms·최대 60초), 드래그 종료 시에만 ViewModel/Room 반영, 종료 지점 seek, TalkBack ±100/500ms 액션(product-spec 3.1).
+- A/B 핸들 드래그: `AbMarkerConstraints`(최소 100ms·권장 500ms·최대 60초), B 미리듣기 `max(A,B-700ms)`, 드래그 중 반복 일시 중지·재생 일시정지, 드래그 종료 시 반복 복원(product-spec 3.1).
 - FFT·스펙트럼·시각화 효과는 MVP 제외.
 - Free: `n/20` 프로그레스. PRO: `n개` + 무제한 표시(분모 20 금지).
 - 20개 제한 도달 시 PRO 안내 다이얼로그 → 설정(구매) 화면.

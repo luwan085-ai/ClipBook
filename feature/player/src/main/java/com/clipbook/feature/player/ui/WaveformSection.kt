@@ -37,11 +37,16 @@ fun WaveformSection(
     modifier: Modifier = Modifier,
     visibleStartMs: Long? = null,
     visibleEndMs: Long? = null,
-    enableAbHandles: Boolean = startMs != null && endMs != null,
+    enableAbHandles: Boolean = startMs != null || endMs != null,
     onSegmentChange: ((startMs: Long, endMs: Long, previewMs: Long) -> Unit)? = null,
+    onStartChange: ((startMs: Long, previewMs: Long) -> Unit)? = null,
+    onEndChange: ((endMs: Long, previewMs: Long) -> Unit)? = null,
+    onHandleDragStart: (() -> Unit)? = null,
+    onHandleDragEnd: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val loader = remember { WaveformLoader(context.applicationContext) }
+    val hasMarkerCallbacks = onSegmentChange != null || onStartChange != null || onEndChange != null
     var loadState by remember(audioSourceId, contentUri, durationMs, fileSizeBytes) {
         mutableStateOf<WaveformLoadState>(WaveformLoadState.Idle)
     }
@@ -89,8 +94,12 @@ fun WaveformSection(
                     onSeek = onSeek,
                     visibleStartMs = visibleStartMs,
                     visibleEndMs = visibleEndMs,
-                    enableAbHandles = enableAbHandles && onSegmentChange != null,
+                    enableAbHandles = enableAbHandles && hasMarkerCallbacks,
                     onSegmentChange = onSegmentChange,
+                    onStartChange = onStartChange,
+                    onEndChange = onEndChange,
+                    onHandleDragStart = onHandleDragStart,
+                    onHandleDragEnd = onHandleDragEnd,
                 )
             }
             WaveformLoadState.Failed -> {

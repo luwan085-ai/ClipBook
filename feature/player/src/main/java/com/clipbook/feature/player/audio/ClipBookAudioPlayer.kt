@@ -89,6 +89,14 @@ class ClipBookAudioPlayer(context: Context) {
         }
     }
 
+    fun pause() {
+        withController { mediaController ->
+            if (mediaController.isPlaying) {
+                mediaController.pause()
+            }
+        }
+    }
+
     fun playPause() {
         withController { mediaController ->
             if (mediaController.isPlaying) {
@@ -146,12 +154,12 @@ class ClipBookAudioPlayer(context: Context) {
         }
     }
 
-    fun setRepeatSegment(segment: RepeatSegment?) {
+    fun setRepeatSegment(segment: RepeatSegment?, seekToStart: Boolean = true) {
         mutableState.update { it.copy(repeatSegment = segment) }
-        segment?.let { repeatSegment ->
+        if (segment != null && seekToStart) {
             withController { mediaController ->
-                mediaController.seekTo(repeatSegment.startMs)
-                mutableState.update { it.copy(positionMs = repeatSegment.startMs) }
+                mediaController.seekTo(segment.startMs)
+                mutableState.update { it.copy(positionMs = segment.startMs) }
             }
         }
     }
